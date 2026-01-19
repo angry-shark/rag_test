@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { Document } from '@langchain/core/documents'
 import { ChatOpenAI, OpenAIEmbeddings } from "@langchain/openai";
 import { MemoryVectorStore } from"@langchain/classic/vectorstores/memory";
 
@@ -14,11 +15,12 @@ const model = new ChatOpenAI({
 //embed model
 const embeddings = new OpenAIEmbeddings({
   apiKey: process.env.OPENAI_API_KEY,
-  model: process.env.EMBEDDING_MODEL_NAME,
+  model: process.env.EMBEDDINGS_MODEL_NAME,
   configuration: {
     baseURL: process.env.OPENAI_BASE_URL,
   },
 });
+
 
 const documents = [
   new Document({
@@ -98,13 +100,67 @@ const documents = [
   }),
 ];
 
-//向量数据库
-const vectorStore = await MemoryVectorStore.fromDocuments(
-  documents,
-  embeddings,
-);
+console.log('===start rag====')
+try{
 
-//检索器
-const retriever = vectorStore.asRetriever({ k: 3 });
+  //向量数据库
+  const vectorStore = await MemoryVectorStore.fromDocuments(documents, embeddings)
+  //检索器
+  const retriever = vectorStore.asRetriever({ k: 3 });
+
+  const questions = [
+    "东东和光光是怎么成为朋友的？"
+  ]
+
+  for(const question of questions){
+    console.log('='.repeat(80))
+    console.log(`问题：${question}`);
+    console.log('='.repeat(80))
+
+    // 使用 retriever 获取文档(Retrieval 检索 )
+    const retrievedDocs = await retriever.invoke(question)
+
+    // 使用 similaritySearchWithScore 获取相似度评分 (余弦相似度)
+    const scoredResults = await vectorStore.similaritySearchWithScore(question, 3);
+
+    // 打印用到的文档和相似度评分
+    console.log("\n 【检索到的文档及相似度评分】")
+    retrievedDocs.forEach((doc, i) => {
+      // 找到对应的评分
+      const scoredResult = scoredResults.find(([scoredDoc]) => {
+        return scoredDoc.pageContent === doc.pageContent
+      })
+
+      const score = scoredResult ? scoredResult[1] : null;
+      const similarity = score !== null ? (1 - score).toFixed(4) : "N/A"
+
+      console.log(`\n[文档 ${i + 1}] 相似度: ${similarity}`);
+      console.log(`内容: ${doc.pageContent}`);
+      console.log(`元数据: 章节=${doc.metadata.chapter}, 角色=${doc.metadata.character}, 类型=${doc.metadata.type}, 心情=${doc.metadata.mood}`);
+    });
+
+    // 构建 prompt(Augmented 增强 )
+    const context = retrievedDocs.map((doc, i) => `[片段${i + 1}\n${doc.pageContent}]`).join("\n\n----\n\n")
+
+    const prompt = `你是一个讲友情故事的老师。基于以下故事片段回答问题，用温暖生动的语言。如果故事中没有提到，就说"这个故事里还没有提到这个细节"。
+    
+    故事片段：
+    ${context}
+    
+    问题：${question}
+    
+    老师的回答：`;
+
+    console.log("\n [AI 回答]")
+    //Generation 生成
+    const response = await model.invoke(prompt)
+    console.log(response.content)
+    console.log("\n")
+  }
+
+}catch(e){
+  console.log(e)
+}
 
 
+//https://docs.langchain.com/oss/python/integrations/document_loaders

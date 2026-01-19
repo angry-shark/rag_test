@@ -10,8 +10,10 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@langchain/classic": "^1.0.9",
     "@langchain/core": "^1.1.15",
     "@langchain/openai": "^1.2.2",
-    "dotenv": "^17.2.3"
+    "dotenv": "^17.2.3",
+    "langchain": "^1.2.10"
   }
 }
